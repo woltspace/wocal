@@ -63,6 +63,26 @@ def test_transcription_round_trip(client):
     assert response.json() == {"text": "hello from the lodge"}
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_every_transcription_releases_memory(monkeypatch, fails):
+    calls = []
+
+    class Model(FakeSTT):
+        def generate(self, path, chunk_duration):
+            calls.append("generate")
+            if fails:
+                raise RuntimeError("no")
+            return super().generate(path, chunk_duration)
+
+    monkeypatch.setattr(server, "release_memory", lambda: calls.append("release"))
+    if fails:
+        with pytest.raises(RuntimeError):
+            server._transcribe(Model(), "x.wav")
+    else:
+        server._transcribe(Model(), "x.wav")
+    assert calls == ["generate", "release"]
+
+
 def test_transcription_refuses_non_audio(client):
     response = client.post("/v1/audio/transcriptions", files={"file": ("note.bin", b"not audio")})
     assert response.status_code == 400
