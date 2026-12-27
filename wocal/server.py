@@ -143,8 +143,22 @@ async def speech(request: SpeechRequest) -> Response:
     return Response(encoded, media_type=content_type)
 
 
+def release_memory() -> None:
+    """Free the buffers mlx keeps for reuse.
+
+    mlx_audio only does this for audio longer than one chunk, so short clips
+    would grow the server by gigabytes.
+    """
+    import mlx.core as mx
+
+    mx.clear_cache()
+
+
 def _transcribe(model, path: str) -> str:
-    return model.generate(path, chunk_duration=CHUNK_SECONDS).text.strip()
+    try:
+        return model.generate(path, chunk_duration=CHUNK_SECONDS).text.strip()
+    finally:
+        release_memory()
 
 
 @app.post("/v1/audio/transcriptions")
